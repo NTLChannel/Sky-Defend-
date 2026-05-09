@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Falling Shooter Level 2</title>
+<style>
+    body {
+        margin: 0;
+        overflow: hidden;
+        background: #0b1020;
+        font-family: Arial;
+        color: white;
+        text-align: center;
+    }
+
+    canvas {
+        background: #111827;
+        display: block;
+        margin: auto;
+    }
+
+    #hud {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        font-size: 18px;
+    }
+
+    #gameOver {
+        position: absolute;
+        top: 40%;
+        width: 100%;
+        font-size: 40px;
+        color: red;
+        display: none;
+    }
+</style>
+</head>
+<body>
+
+<div id="hud">
+Score: <span id="score">0</span> |
+❤️ <span id="hp">3</span>
+</div>
+
+<div id="gameOver">GAME OVER<br>F5 để chơi lại</div>
+
+<canvas id="game" width="480" height="640"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let score = 0;
+let hp = 3;
+let gameOver = false;
+
+const player = { x: 220, y: 580, w: 40, h: 20 };
+
+let bullets = [];
+let enemies = [];
+let particles = [];
+let boss = null;
+
+// 🔊 sound nhẹ
+function beep() {
+    const ctxAudio = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctxAudio.createOscillator();
+    const g = ctxAudio.createGain();
+    o.connect(g);
+    g.connect(ctxAudio.destination);
+    o.frequency.value = 600;
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, ctxAudio.currentTime + 0.1);
+}
+
+// điều khiển keyboard
+document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") player.x -= 20;
+    if (e.key === "ArrowRight") player.x += 20;
+    if (e.key === " ") shoot();
+});
+
+// 📱 mobile touch
+canvas.addEventListener("touchstart", (e) => {
+    shoot();
+});
+
+canvas.addEventListener("touchmove", (e) => {
+    let x = e.touches[0].clientX - canvas.getBoundingClientRect().left;
+    player.x = x - player.w / 2;
+});
+
+function shoot() {
+    if (gameOver) return;
+
+    bullets.push({ x: player.x + 18, y: player.y, r: 5 });
+    beep();
+}
+
+// enemy spawn
+function spawnEnemy() {
+    enemies.push({
+        x: Math.random() * 440,
+        y: 0,
+        size: 30,
+        speed: 2 + score / 50
+    });
+}
+setInterval(spawnEnemy, 900);
+
+// boss spawn
+function spawnBoss() {
+    boss = {
+        x: 200,
+        y: 50,
+        w: 80,
+        h: 40,
+        hp: 10
+    };
+}
+
+function explosion(x, y) {
+    for (let i = 0; i < 8; i++) {
+        particles.push({
+            x, y,
+            vx: (Math.random() - 0.5) * 4,
+            vy: (Math.random() - 0.5) * 4,
+            life: 30
+        });
+    }
+}
+
+// update
+function update() {
+    if (gameOver) return;
+
+    bullets.forEach(b => b.y -= 6);
+    enemies.forEach(e => e.y += e.speed);
+
+    // bullets vs enemies
+    bullets.forEach((b, bi) => {
+        enemies.forEach((e, ei) => {
+            if (
+                b.x > e.x &&
+                b.x < e.x + e.size &&
+                b.y > e.y &&
+                b.y < e.y + e.size
+            ) {
+                explosion(e.x, e.y);
+                enemies.splice(ei, 1);
+                bullets.splice(bi, 1);
+                score += 10;
+                document.getElementById("score").innerText = score;
+
+                if (score % 30 === 0) spawnBoss();
+            }
+        });
+    });
+
+    // enemy hit bottom
+    enemies.forEach(e => {
+        if (e.y > 620) {
+            hp--;
+            document.getElementById("hp").innerText = hp;
+            enemies.splice(enemies.indexOf(e), 1);
+            if (hp <= 0) {
+                gameOver = true;
+                document.getElementById("gameOver").style.display = "block";
+            }
+        }
+    });
+
+    // boss logic
+    if (boss) {
+        boss.x += Math.sin(Date.now() / 300) * 2;
+
+        bullets.forEach((b, bi) => {
+            if (
+                b.x > boss.x &&
+                b.x < boss.x + boss.w &&
+                b.y > boss.y &&
+                b.y < boss.y + boss.h
+            ) {
+                boss.hp--;
+                bullets.splice(bi, 1);
+                explosion(boss.x, boss.y);
+
+                if (boss.hp <= 0) {
+                    score += 50;
+                    boss = null;
+                    document.getElementById("score").innerText = score;
+                }
+            }
+        });
+    }
+
+    // particles
+    particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life--;
+    });
+
+    particles = particles.filter(p => p.life > 0);
+}
+
+// draw
+function draw() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // player
+    ctx.fillStyle = "cyan";
+    ctx.fillRect(player.x, player.y, player.w, player.h);
+
+    // bullets
+    ctx.fillStyle = "yellow";
+    bullets.forEach(b => {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI*2);
+        ctx.fill();
+    });
+
+    // enemies
+    ctx.fillStyle = "red";
+    enemies.forEach(e => {
+        ctx.fillRect(e.x, e.y, e.size, e.size);
+    });
+
+    // boss
+    if (boss) {
+        ctx.fillStyle = "purple";
+        ctx.fillRect(boss.x, boss.y, boss.w, boss.h);
+    }
+
+    // particles
+    ctx.fillStyle = "orange";
+    particles.forEach(p => {
+        ctx.fillRect(p.x, p.y, 3, 3);
+    });
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
